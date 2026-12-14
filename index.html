@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Band Mixer</title>
+<style>
+body{font-family:sans-serif;background:#111;color:#fff;padding:16px;max-width:480px;margin:auto}
+h1{text-align:center}
+.card{background:#222;padding:14px;border-radius:12px;margin-bottom:12px}
+label{display:flex;justify-content:space-between}
+input[type=range]{width:100%}
+input[type=text]{width:100%;padding:10px;border-radius:8px;border:none;margin:8px 0}
+button{width:100%;padding:12px;border:none;border-radius:10px;background:#00c853;color:#fff;font-weight:bold;font-size:16px}
+.muted{opacity:.4}
+#status{font-size:13px;color:#aaa;text-align:center}
+</style>
+</head>
+<body>
+<h1>🎸 BAND MIXER</h1>
+<p id="status">Sila masukkan lesen untuk unlock</p>
+
+<div class="card">
+<input id="license" type="text" placeholder="Contoh: BAND-2026-A1B2">
+<button onclick="checkLicense()">AKTIFKAN LESEN</button>
+</div>
+
+<div class="card">
+<label><span>🎤 Vokal</span><span id="vV">70</span></label>
+<input type="range" id="vokal" min="0" max="100" value="70">
+<label><span>🎸 Gitar</span><span id="gV">70</span></label>
+<input type="range" id="gitar" min="0" max="100" value="70">
+<label><span>🎸 Bass</span><span id="bV">70</span></label>
+<input type="range" id="bass" min="0" max="100" value="70">
+<label><span>🥁 Drum</span><span id="dV">70</span></label>
+<input type="range" id="drum" min="0" max="100" value="70">
+<label><span>🔊 Master</span><span id="mV">80</span></label>
+<input type="range" id="master" min="0" max="100" value="80">
+</div>
+
+<div class="card">
+<button onclick="playDemo()">▶ MAIN DEMO BAND</button>
+<button onclick="checkUpdate()" style="background:#2962ff;margin-top:8px">🔄 CHECK UPDATE</button>
+</div>
+
+<script>
+let ctx, gains={}, started=false;
+const LICENSE_URL="https://raw.githubusercontent.com/septi63/Band-mixer-update/main/licenses.json";
+const VERSION_URL="https://raw.githubusercontent.com/septi63/Band-mixer-update/main/version.json";
+const CURRENT_CODE=1;
+
+async function checkLicense(){
+  let code=document.getElementById('license').value.trim().toUpperCase();
+  if(!code) return alert('Masukkan kod lesen dulu');
+  try{
+    let r=await fetch(LICENSE_URL);
+    let j=await r.json();
+    if(j[code]==="unused"||j[code]==="used"){
+      localStorage.setItem('band_license',code);
+      document.getElementById('status').innerText="✅ Lesen aktif: "+code;
+      alert('Lesen SAH! Mixer dibuka.');
+    } else alert('Lesen tidak sah');
+  }catch(e){ alert('Gagal sambung ke GitHub. Check internet.'); }
+}
+async function checkUpdate(){
+  try{
+    let r=await fetch(VERSION_URL); let j=await r.json();
+    if(j.versionCode>CURRENT_CODE) alert('Update baru: '+j.versionName+'\n'+j.changelog);
+    else alert('Kamu dah guna versi terkini: '+j.versionName);
+  }catch(e){ alert('Gagal check update'); }
+}
+function bind(id, label){
+  document.getElementById(id).addEventListener('input',e=>{
+    document.getElementById(label).innerText=e.target.value;
+    if(gains[id]) gains[id].gain.value=e.target.value/100;
+  });
+}
+bind('vokal','vV'); bind('gitar','gV'); bind('bass','bV'); bind('drum','dV');
+document.getElementById('master').addEventListener('input',e=>{
+  document.getElementById('mV').innerText=e.target.value;
+  if(ctx) ctx.destination.gain?.value;
+});
+
+function tone(freq, type, start, dur, vol, dest){
+  let o=ctx.createOscillator(), g=ctx.createGain();
+  o.type=type; o.frequency.value=freq;
+  g.gain.setValueAtTime(0,start);
+  g.gain.linearRampToValueAtTime(vol,start+0.01);
+  g.gain.exponentialRampToValueAtTime(0.001,start+dur);
+  o.connect(g); g.connect(dest);
+  o.start(start); o.stop(start+dur+0.05);
+}
+function playDemo(){
+  if(!localStorage.getItem('band_license')){
+    alert('Aktifkan lesen dulu! Cuba: BAND-2026-A1B2'); return;
+  }
+  if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)();
+  ctx.resume();
+  let master=ctx.createGain(); master.gain.value=document.getElementById('master').value/100; master.connect(ctx.destination);
+  ['vokal','gitar','bass','drum'].forEach(id=>{
+    let g=ctx.createGain(); g.gain.value=document.getElementById(id).value/100; g.connect(master); gains[id]=g;
+  });
+  let t=ctx.currentTime;
+  // Bass line
+  [110,110,130.8,98].forEach((f,i)=>tone(f,'sine',t+i*0.5,0.45,0.6,gains['bass']));
+  // Gitar chord
+  [220,277,330].forEach(f=>tone(f,'triangle',t,1.8,0.25,gains['gitar']));
+  [220,277,330].forEach(f=>tone(f,'triangle',t+1,1.8,0.25,gains['gitar']));
+  // Vokal melodi
+  [440,523,659,523].forEach((f,i)=>tone(f,'sawtooth',t+i*0.5,0.4,0.2,gains['vokal']));
+  // Drum - bunyi ketuk
+  for(let i=0;i<4;i++) tone(150,'square',t+i*0.5,0.1,0.3,gains['drum']);
+  alert('Main demo! Gerakkan slider masa bunyi main untuk rasa mixer.');
+}
+if(localStorage.getItem('band_license')){
+  document.getElementById('status').innerText="✅ Lesen aktif: "+localStorage.getItem('band_license');
+  document.getElementById('license').value=localStorage.getItem('band_license');
+}
+</script>
+</body>
+</html>
